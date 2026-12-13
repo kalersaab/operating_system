@@ -1,5 +1,7 @@
 bits 32
 
+KERNEL_VMA equ 0xFFFFFFFF80000000
+
 section .multiboot
 align 8
 multiboot_header:
@@ -7,12 +9,25 @@ multiboot_header:
     dd 0
     dd multiboot_header_end - multiboot_header
     dd -(0xE85250D6 + 0 + (multiboot_header_end - multiboot_header))
+
+    ; Framebuffer request: 1280x800, 32 bits per pixel
+    align 8
+    dw 5
+    dw 1
+    dd 20
+    dd 1280
+    dd 800
+    dd 32
+
+    ; End tag
+    align 8
     dw 0
     dw 0
     dd 8
 multiboot_header_end:
 
-section .text
+section .boot.text
+bits 32
 
 global _start
 
@@ -20,51 +35,74 @@ extern kernel_main
 
 _start:
     cli
-    mov esp, stack_top
-    mov esi, ebx
+    
+    ; Setup stack (use physical address)
+    lea esp, [stack_top - KERNEL_VMA]
+    mov esi, ebx  ; Save multiboot info
 
+    ; Check for long mode support
     mov eax, 0x80000001
     cpuid
     test edx, 1 << 29
     jz boot_halt
 
-    mov eax, pdpt_table
+    ; Setup page tables
+    ; Identity map first 1GB
+    lea eax, [pdpt_table - KERNEL_VMA]
     or eax, 0x3
-    mov [pml4_table], eax
+    lea edi, [pml4_table - KERNEL_VMA]
+    mov [edi], eax
 
-    mov eax, page_directory
+    ; Higher-half mapping (PML4[511])
+    lea eax, [pdpt_higher - KERNEL_VMA]
     or eax, 0x3
-    mov [pdpt_table], eax
+    mov [edi + 511 * 8], eax
 
-    mov eax, 0x83
-    mov [page_directory], eax
+    ; Setup PDPTs
+    lea eax, [page_directory - KERNEL_VMA]
+    or eax, 0x3
+    lea edi, [pdpt_table - KERNEL_VMA]
+    mov [edi], eax
+    lea edi, [pdpt_higher - KERNEL_VMA]
+    mov [edi + 510 * 8], eax
 
-    mov eax, 0x200083
-    mov [page_directory + 8], eax
+    ; Map first 128MB using 2MB huge pages. This covers all RAM tracked by
+    ; the frame allocator and gives Paging::physToVirt() a valid direct map.
+    lea edi, [page_directory - KERNEL_VMA]
+    xor ecx, ecx
+    xor eax, eax
+.map_kernel_memory:
+    mov edx, eax
+    or edx, 0x83
+    mov [edi + ecx * 8], edx
+    add eax, 0x200000
+    inc ecx
+    cmp ecx, 64
+    jb .map_kernel_memory
 
-    mov eax, 0x400083
-    mov [page_directory + 16], eax
-
-    mov eax, 0x600083
-    mov [page_directory + 24], eax
-
-    mov eax, pml4_table
+    ; Load PML4
+    lea eax, [pml4_table - KERNEL_VMA]
     mov cr3, eax
 
+    ; Enable PAE
     mov eax, cr4
     or eax, 1 << 5
     mov cr4, eax
 
+    ; Enable long mode
     mov ecx, 0xC0000080
     rdmsr
     or eax, 1 << 8
     wrmsr
 
+    ; Enable paging
     mov eax, cr0
     or eax, 1 << 31
     mov cr0, eax
 
-    lgdt [boot_gdt.pointer]
+    ; Load GDT
+    lea eax, [boot_gdt.pointer - KERNEL_VMA]
+    lgdt [eax]
     jmp 0x08:long_mode_start
 
 boot_halt:
@@ -74,15 +112,30 @@ boot_halt:
 bits 64
 
 long_mode_start:
+    ; Setup segments
     mov ax, 0x10
     mov ds, ax
     mov es, ax
     mov ss, ax
+    
+    ; Jump to higher half
+    mov rax, higher_half_start
+    jmp rax
+
+higher_half_start:
+    ; Setup higher-half stack
     mov rsp, stack_top
-    xor ebp, ebp
-    mov edi, esi
+    xor rbp, rbp
+    
+    ; Pass multiboot info to kernel
+    mov rdi, rsi
     call kernel_main
-    jmp boot_halt
+    
+    ; Halt
+    cli
+.hang:
+    hlt
+    jmp .hang
 
 section .data
 align 8
@@ -92,7 +145,7 @@ boot_gdt:
     dq 0x00CF92000000FFFF
 .pointer:
     dw .pointer - boot_gdt - 1
-    dd boot_gdt
+    dq boot_gdt - KERNEL_VMA
 
 section .bss
 align 4096
@@ -100,9 +153,11 @@ pml4_table:
     resb 4096
 pdpt_table:
     resb 4096
+pdpt_higher:
+    resb 4096
 page_directory:
     resb 4096
 align 16
 stack_bottom:
-    resb 16384
+    resb 32768
 stack_top:

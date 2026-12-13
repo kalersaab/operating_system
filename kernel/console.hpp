@@ -4,6 +4,9 @@
 
 namespace Console
 {
+
+    void initialize(uintptr_t multibootInfo);
+
     void clear();
 
     void putChar(char c);

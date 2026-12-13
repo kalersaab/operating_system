@@ -198,10 +198,63 @@ namespace IDT
 }
 
 extern "C"
+void page_fault_handler(uint64_t errorCode)
+{
+    // Get the faulting address from CR2
+    uintptr_t faultAddress;
+    asm volatile("mov %%cr2, %0" : "=r"(faultAddress));
+
+    Console::writeLine("");
+    Console::writeLine("========================================");
+    Console::writeLine("           PAGE FAULT");
+    Console::writeLine("========================================");
+    
+    Console::write("Fault address: ");
+    Console::writeHex(faultAddress);
+    Console::writeLine("");
+    
+    Console::write("Error code:    ");
+    Console::writeHex(errorCode);
+    Console::writeLine("");
+    
+    Console::write("Reason:        ");
+    if ((errorCode & 0x1) == 0)
+        Console::write("Page not present");
+    else
+        Console::write("Protection violation");
+    
+    if (errorCode & 0x2)
+        Console::write(" (write)");
+    else
+        Console::write(" (read)");
+    
+    if (errorCode & 0x4)
+        Console::write(" [user mode]");
+    else
+        Console::write(" [kernel mode]");
+    
+    Console::writeLine("");
+    Console::writeLine("");
+    Console::writeLine("KalerOS halted.");
+
+    while (true)
+    {
+        asm volatile("cli; hlt");
+    }
+}
+
+extern "C"
 void exception_handler(
     uint64_t vector,
     uint64_t errorCode)
 {
+    // Special handling for page fault (exception 14)
+    if (vector == 14)
+    {
+        page_fault_handler(errorCode);
+        return;
+    }
+
     Console::writeLine("");
 
     Console::writeLine(

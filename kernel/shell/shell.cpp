@@ -128,15 +128,17 @@ namespace Shell
         if (equals(command, "help"))
         {
             Console::writeLine("Available commands:");
-            Console::writeLine("  help   list commands");
-            Console::writeLine("  clear  clear the screen");
-            Console::writeLine("  info   show kernel information");
-            Console::writeLine("  pml4   show the active PML4 address");
-            Console::writeLine("  vaddr  decompose a virtual address");
-            Console::writeLine("  ticks  show timer ticks");
-            Console::writeLine("  echo   print text");
-            Console::writeLine("  memtest test dynamic kernel memory");
-            Console::writeLine("  reboot reboot the system");
+            Console::writeLine("  help     list commands");
+            Console::writeLine("  clear    clear the screen");
+            Console::writeLine("  info     show kernel information");
+            Console::writeLine("  pml4     show the active PML4 address");
+            Console::writeLine("  vaddr    decompose a virtual address");
+            Console::writeLine("  ticks    show timer ticks");
+            Console::writeLine("  echo     print text");
+            Console::writeLine("  memtest  test dynamic kernel memory");
+            Console::writeLine("  vmtest   test virtual memory mapping");
+            Console::writeLine("  vminfo   show virtual memory info");
+            Console::writeLine("  reboot   reboot the system");
             Console::writeLine("  shutdown power off the system");
         }
         else if (equals(command, "clear") || equals(command, "cls"))
@@ -210,6 +212,128 @@ namespace Shell
 
                 Console::writeLine("memtest: kmalloc/write/kfree OK");
                 kfree(memory);
+            }
+        }
+        else if (equals(command, "vmtest"))
+        {
+            Console::writeLine("Testing virtual memory...");
+            
+            // Test 1: Map a page
+            constexpr uintptr_t testVirt = 0x500000;
+            uintptr_t testPhys = PhysicalMemory::allocateFrame();
+            
+            if (testPhys == 0)
+            {
+                Console::writeLine("vmtest: frame allocation failed");
+            }
+            else
+            {
+                Console::write("Test 1: Mapping virtual ");
+                Console::writeHex(testVirt);
+                Console::write(" -> physical ");
+                Console::writeHex(testPhys);
+                Console::writeLine("");
+                
+                if (!Paging::map(testVirt, testPhys, 
+                    Paging::FLAG_PRESENT | Paging::FLAG_WRITABLE))
+                {
+                    Console::writeLine("  FAILED: map returned false");
+                    PhysicalMemory::freeFrame(testPhys);
+                }
+                else
+                {
+                    Console::writeLine("  OK: Page mapped");
+                    
+                    // Test 2: Verify mapping
+                    uintptr_t resolved = Paging::virtualToPhysical(testVirt);
+                    Console::write("Test 2: Resolve virtual address: ");
+                    Console::writeHex(resolved);
+                    Console::writeLine("");
+                    
+                    if (resolved == testPhys)
+                        Console::writeLine("  OK: Address resolved correctly");
+                    else
+                        Console::writeLine("  FAILED: Address mismatch");
+                    
+                    // Test 3: Write and read
+                    Console::writeLine("Test 3: Write/read test");
+                    auto* ptr = reinterpret_cast<uint32_t*>(testVirt);
+                    *ptr = 0xDEADBEEF;
+                    
+                    if (*ptr == 0xDEADBEEF)
+                        Console::writeLine("  OK: Read/write successful");
+                    else
+                        Console::writeLine("  FAILED: Read/write mismatch");
+                    
+                    // Test 4: Unmap
+                    Console::writeLine("Test 4: Unmapping page");
+                    if (Paging::unmap(testVirt))
+                    {
+                        Console::writeLine("  OK: Page unmapped");
+                        PhysicalMemory::freeFrame(testPhys);
+                    }
+                    else
+                    {
+                        Console::writeLine("  FAILED: unmap returned false");
+                    }
+                }
+            }
+            
+            Console::writeLine("Virtual memory test complete");
+        }
+        else if (equals(command, "vminfo"))
+        {
+            Console::writeLine("Virtual Memory Information:");
+            Console::write("Active PML4:     ");
+            Console::writeHex(Paging::currentPml4());
+            Console::writeLine("");
+            
+            Console::write("Kernel VMA:      ");
+            Console::writeHex(Paging::KERNEL_VMA);
+            Console::writeLine("");
+            
+            Console::write("Recursive base:  ");
+            Console::writeHex(Paging::RECURSIVE_BASE);
+            Console::writeLine("");
+            
+            // Show some example mappings
+            uintptr_t testAddrs[] = {
+                0x0,
+                0x100000,
+                0x200000,
+                reinterpret_cast<uintptr_t>(&handleCommand),
+                Paging::KERNEL_VMA,
+                Paging::KERNEL_VMA + 0x100000
+            };
+            
+            Console::writeLine("");
+            Console::writeLine("Sample Mappings:");
+            
+            for (auto virt : testAddrs)
+            {
+                Console::write("  ");
+                Console::writeHex(virt);
+                Console::write(" -> ");
+                
+                if (Paging::isMapped(virt))
+                {
+                    uintptr_t phys = Paging::virtualToPhysical(virt);
+                    Console::writeHex(phys);
+                    
+                    uint64_t flags = Paging::getFlags(virt);
+                    Console::write(" [");
+                    if (flags & Paging::FLAG_PRESENT) Console::write("P");
+                    if (flags & Paging::FLAG_WRITABLE) Console::write("W");
+                    if (flags & Paging::FLAG_USER) Console::write("U");
+                    if (flags & Paging::FLAG_HUGE) Console::write("H");
+                    Console::write("]");
+                }
+                else
+                {
+                    Console::write("NOT MAPPED");
+                }
+                
+                Console::writeLine("");
             }
         }
         else if (equals(command, "reboot"))

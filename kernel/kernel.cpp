@@ -4,6 +4,7 @@
 #include "keyboard.hpp"
 #include "pic.hpp"
 #include "memory/heap.hpp"
+#include "memory/paging.hpp"
 #include "memory/physical.hpp"
 #include "pit.hpp"
 #include "shell/shell.hpp"
@@ -12,11 +13,26 @@ extern "C"
 char kernel_end;
 
 extern "C"
+char kernel_physical_end;
+
+extern "C"
 void kernel_main(uintptr_t multibootInfo)
 {
     asm volatile("cli");
 
-    Console::clear();
+    /*
+     * The framebuffer console needs the frame allocator and paging, so set
+     * those up before initializing the console. In text-mode fallback the
+     * console still works without them.
+     */
+    PhysicalMemory::initialize(
+        multibootInfo,
+        reinterpret_cast<uintptr_t>(&kernel_physical_end)
+    );
+
+    Paging::initialize();
+
+    Console::initialize(multibootInfo);
 
     Console::setColor(0x0F);
 
@@ -38,6 +54,12 @@ void kernel_main(uintptr_t multibootInfo)
 
     Console::write("CPU:        ");
     Console::writeLine("x86-64");
+
+    Console::write("Memory:     ");
+    Console::writeLine("OK");
+
+    Console::write("Paging:     ");
+    Console::writeLine("OK");
 
     /*
      * GDT
@@ -65,11 +87,6 @@ void kernel_main(uintptr_t multibootInfo)
     PIC::initialize();
 
     Console::writeLine("OK");
-
-    PhysicalMemory::initialize(
-        multibootInfo,
-        reinterpret_cast<uintptr_t>(&kernel_end)
-    );
 
     Heap::initialize();
     PIT::initialize(100);
