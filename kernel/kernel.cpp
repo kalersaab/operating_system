@@ -7,6 +7,8 @@
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
 #include "pit.hpp"
+#include "process.hpp"
+#include "syscall.hpp"
 #include "shell/shell.hpp"
 
 extern "C"
@@ -20,11 +22,6 @@ void kernel_main(uintptr_t multibootInfo)
 {
     asm volatile("cli");
 
-    /*
-     * The framebuffer console needs the frame allocator and paging, so set
-     * those up before initializing the console. In text-mode fallback the
-     * console still works without them.
-     */
     PhysicalMemory::initialize(
         multibootInfo,
         reinterpret_cast<uintptr_t>(&kernel_physical_end)
@@ -61,27 +58,18 @@ void kernel_main(uintptr_t multibootInfo)
     Console::write("Paging:     ");
     Console::writeLine("OK");
 
-    /*
-     * GDT
-     */
     Console::write("GDT:        ");
 
     GDT::initialize();
 
     Console::writeLine("OK");
 
-    /*
-     * IDT
-     */
     Console::write("IDT:        ");
 
     IDT::initialize();
 
     Console::writeLine("OK");
 
-    /*
-     * PIC
-     */
     Console::write("PIC:        ");
 
     PIC::initialize();
@@ -91,6 +79,24 @@ void kernel_main(uintptr_t multibootInfo)
     Heap::initialize();
     PIT::initialize(100);
     Keyboard::initialize();
+
+    /*
+     * Process Management
+     */
+    Console::write("Processes:  ");
+
+    Process::initialize();
+
+    Console::writeLine("OK");
+
+    /*
+     * System Calls
+     */
+    Console::write("Syscalls:   ");
+
+    Syscall::initialize();
+
+    Console::writeLine("OK");
 
     Console::writeLine("");
 

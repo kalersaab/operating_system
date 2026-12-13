@@ -5,8 +5,12 @@
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
 #include "pit.hpp"
+#include "process.hpp"
 
 #include <stdint.h>
+
+extern "C" void user_program_1();
+extern "C" void user_program_2();
 
 namespace
 {
@@ -138,6 +142,9 @@ namespace Shell
             Console::writeLine("  memtest  test dynamic kernel memory");
             Console::writeLine("  vmtest   test virtual memory mapping");
             Console::writeLine("  vminfo   show virtual memory info");
+            Console::writeLine("  user1    launch user program 1");
+            Console::writeLine("  user2    launch user program 2");
+            Console::writeLine("  ps       show process list");
             Console::writeLine("  reboot   reboot the system");
             Console::writeLine("  shutdown power off the system");
         }
@@ -335,6 +342,43 @@ namespace Shell
                 
                 Console::writeLine("");
             }
+        }
+        else if (equals(command, "user1"))
+        {
+            Console::writeLine("Creating user process 1...");
+            uint32_t pid = Process::create("user1", user_program_1, true);
+            if (pid == 0)
+            {
+                Console::writeLine("Failed to create process");
+            }
+            else
+            {
+                Console::write("Created process with PID: ");
+                Console::writeDec(pid);
+                Console::writeLine("");
+            }
+        }
+        else if (equals(command, "user2"))
+        {
+            Console::writeLine("Creating user process 2...");
+            uint32_t pid = Process::create("user2", user_program_2, true);
+            if (pid == 0)
+            {
+                Console::writeLine("Failed to create process");
+            }
+            else
+            {
+                Console::write("Created process with PID: ");
+                Console::writeDec(pid);
+                Console::writeLine("");
+            }
+        }
+        else if (equals(command, "ps"))
+        {
+            Console::writeLine("Process List:");
+            Console::write("Current PID: ");
+            Console::writeDec(Process::getCurrentPid());
+            Console::writeLine("");
         }
         else if (equals(command, "reboot"))
         {

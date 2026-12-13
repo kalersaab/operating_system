@@ -95,7 +95,6 @@ namespace
         uintptr_t last =
             (address + size + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
 
-        // Map framebuffer using 2MB huge pages
         for (uintptr_t page = first; page < last; page += PAGE_SIZE)
         {
             if (!Paging::mapHuge2MB(page, page,

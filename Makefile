@@ -15,13 +15,13 @@ KERNEL_DIR = kernel
 
 # Source files
 BOOT_ASM = $(BOOT_DIR)/boot.asm
-KERNEL_ASM = $(KERNEL_DIR)/interrupts.asm
+KERNEL_ASM = $(KERNEL_DIR)/interrupts.asm $(KERNEL_DIR)/syscall.asm
 
 KERNEL_CPP = $(shell find $(KERNEL_DIR) -name '*.cpp' -o -name '*.cc')
 
 # Object files
 BOOT_OBJ = $(BUILD_DIR)/boot.o
-KERNEL_ASM_OBJ = $(BUILD_DIR)/interrupts.o
+KERNEL_ASM_OBJS = $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/syscall.o
 KERNEL_CPP_OBJS = $(patsubst %.cpp,$(BUILD_DIR)/%.o,$(patsubst %.cc,$(BUILD_DIR)/%.o,$(KERNEL_CPP)))
 
 # Output
@@ -46,7 +46,10 @@ $(BUILD_DIR):
 $(BOOT_OBJ): $(BOOT_ASM) | $(BUILD_DIR)
 	$(AS) $(ASFLAGS) $< -o $@
 
-$(KERNEL_ASM_OBJ): $(KERNEL_ASM) | $(BUILD_DIR)
+$(BUILD_DIR)/interrupts.o: $(KERNEL_DIR)/interrupts.asm | $(BUILD_DIR)
+	$(AS) $(ASFLAGS) $< -o $@
+
+$(BUILD_DIR)/syscall.o: $(KERNEL_DIR)/syscall.asm | $(BUILD_DIR)
 	$(AS) $(ASFLAGS) $< -o $@
 
 $(BUILD_DIR)/%.o: %.cpp | $(BUILD_DIR)
@@ -55,7 +58,7 @@ $(BUILD_DIR)/%.o: %.cpp | $(BUILD_DIR)
 $(BUILD_DIR)/%.o: %.cc | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(KERNEL_BIN): $(BOOT_OBJ) $(KERNEL_ASM_OBJ) $(KERNEL_CPP_OBJS)
+$(KERNEL_BIN): $(BOOT_OBJ) $(KERNEL_ASM_OBJS) $(KERNEL_CPP_OBJS)
 	$(LD) $(LDFLAGS) -o $@ $^
 
 $(ISO_FILE): $(KERNEL_BIN)

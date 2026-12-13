@@ -24,7 +24,7 @@ namespace
         uint64_t base;
     };
 
-    GDTEntry gdt[3];
+    GDTEntry gdt[5];
     GDTPointer gdtPointer;
 
     void setEntry(
@@ -99,6 +99,21 @@ namespace GDT
             0xCF
         );
 
+        setEntry(
+            3,
+            0,
+            0xFFFFF,
+            0xFA,
+            0x20
+        );
+        setEntry(
+            4,
+            0,
+            0xFFFFF,
+            0xF2,
+            0xCF
+        );
+
         asm volatile(
             "lgdt %0"
             :
@@ -106,7 +121,6 @@ namespace GDT
             : "memory"
         );
 
-        // Reload data segment registers.
         asm volatile(
             "mov $0x10, %%ax\n"
             "mov %%ax, %%ds\n"
